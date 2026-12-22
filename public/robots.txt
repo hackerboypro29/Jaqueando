@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hackerboypro29.github.io/Jaqueando/sitemap.xml
