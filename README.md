@@ -6,7 +6,7 @@ Jaqueando is an original, free chess website in Spanish and English: play vs
 computer, play real people online with Elo, solve daily puzzles, climb the
 leaderboard, follow players and learn chess. React + Vite + chess.js +
 Supabase, hosted on GitHub Pages. No Chess.com branding or assets — original
-design (deep slate + emerald + gold), Unicode pieces, WebAudio sounds.
+design (deep slate + emerald + gold), SVG pieces, WebAudio sounds.
 
 ## Features
 
@@ -18,6 +18,12 @@ design (deep slate + emerald + gold), Unicode pieces, WebAudio sounds.
 - **Online** — Supabase Auth accounts, matchmaking queue by time control,
   private games by room code, realtime moves + chat + presence, clocks,
   draw offers, rematches, Elo per category (bullet/blitz/rapid + overall).
+- **Team chess (2v2 / 4v4)** — random teams via matchmaking queue or a
+  private team room code, in two modes: **Relay** (one board, teammates
+  share a color and rotate moves, team chat) and **Points** (parallel
+  1v1 boards, live team scoreboard, win = 1, draw = 0.5). Bigger board
+  in team modes only. Schema: `supabase-teams.sql` (also merged into
+  `supabase.sql`).
 - **Users** — username at signup, profiles (avatar color, bio, country),
   player search, public profiles, follow/unfollow, recent games with replay.
 - **Leaderboard** — overall / bullet / blitz / rapid / puzzles, top 100,
