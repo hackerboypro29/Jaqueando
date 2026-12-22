@@ -3,7 +3,7 @@
 import { Chess } from 'chess.js';
 import { findBestMove, evaluate, LEVELS } from '../src/lib/engine.js';
 import { PUZZLES, openingName } from '../src/lib/data.js';
-import { relayTurn, teamScore, teamColorOf } from '../src/lib/team.js';
+import { relayTurn, teamScore, teamColorOf, lateJoinTeam, emptySeats, waitingPlayers, teamInviteLink, relayInsertIndex } from '../src/lib/team.js';
 
 let passed = 0;
 let failed = 0;
@@ -130,6 +130,54 @@ console.log('Team chess:');
   check('points score white 1.5', score.white === 1.5, JSON.stringify(score));
   check('points score black 1.5', score.black === 1.5, JSON.stringify(score));
   check('points finished count 3/4', score.finished === 3 && score.total === 4);
+}
+
+console.log('Party admin (early start / late join / kick):');
+{
+  // Uneven relay 2v1: white rotates w1,w2; black solo b1 moves every black turn.
+  const uneven = { mode: 'relay', white_team: ['w1', 'w2'], black_team: ['b1'], moves: [] };
+  check('uneven relay ply0 w1', relayTurn(uneven).playerId === 'w1');
+  uneven.moves = [{}];
+  check('uneven relay ply1 b1', relayTurn(uneven).playerId === 'b1');
+  uneven.moves = [{}, {}];
+  check('uneven relay ply2 w2', relayTurn(uneven).playerId === 'w2');
+  uneven.moves = [{}, {}, {}];
+  check('uneven relay ply3 b1 again', relayTurn(uneven).playerId === 'b1');
+  // Late joiner appended to black rotation joins at their index.
+  check('relay insert index puts late joiner next', relayInsertIndex(5, 'b', 1) === 0);
+  uneven.black_team = ['b2', 'b1']; // inserted at relayInsertIndex
+  uneven.moves = [{}, {}, {}, {}, {}];
+  check('late joiner b2 rotates in at ply5', relayTurn(uneven).playerId === 'b2');
+  // Kick w1: rotation continues with remaining teammate only.
+  uneven.white_team = ['w2'];
+  uneven.moves = [{}, {}];
+  check('after kick white rotation is w2', relayTurn(uneven).playerId === 'w2');
+
+  check('late join goes to smaller team', lateJoinTeam(['a', 'b'], ['c'], 2) === 'black');
+  check('late join goes to smaller team (white)', lateJoinTeam(['a'], ['c', 'd'], 4) === 'white');
+  check('late join equal teams random white', lateJoinTeam(['a'], ['c'], 2, 0.1) === 'white');
+  check('late join equal teams random black', lateJoinTeam(['a'], ['c'], 2, 0.9) === 'black');
+  check('late join never past team_size', lateJoinTeam(['a', 'b'], ['c'], 2, 0.1) === 'black');
+  check('empty seats 2v2 with 3 players', emptySeats(3, 2) === 1);
+  check('empty seats full 4v4', emptySeats(8, 4) === 0);
+
+  // Points: substitute waiting, voided kick board excluded from score.
+  const players = [{ user_id: 'w1' }, { user_id: 'w2' }, { user_id: 'b1' }];
+  const boards = [
+    { status: 'active', result: null, white_id: 'w1', black_id: 'b1', board_index: 0 },
+  ];
+  const waiting = waitingPlayers(players, boards);
+  check('points substitute is waiting', waiting.length === 1 && waiting[0].user_id === 'w2');
+  const scored = teamScore([
+    { status: 'finished', result: '1-0', white_id: 'w1', black_id: 'b1', board_index: 0 },
+    { status: 'finished', result: null, end_reason: 'kicked', white_id: 'b2', black_id: 'w2', board_index: 1 },
+    { status: 'finished', result: '0-1', white_id: 'b2', black_id: 'w2', board_index: 1 },
+  ], ['w1'], ['b1']); // w2/b2 kicked off rosters: parity still scores seat 1 for white team
+  check('void board excluded, replacement scores', scored.white === 2 && scored.black === 0
+    && scored.finished === 2 && scored.total === 2, JSON.stringify(scored));
+  check('invite link carries code',
+    teamInviteLink('https://hackerboypro29.github.io', '/Jaqueando/', 'ABC123')
+      === 'https://hackerboypro29.github.io/Jaqueando/#/online?team=ABC123');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
