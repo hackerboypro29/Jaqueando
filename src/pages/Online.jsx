@@ -85,7 +85,9 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         supabase.from('jaq_games').select('*').eq('team_match_id', g.team_match_id)
           .order('board_index', { ascending: true }),
       ]).then(([{ data: match }, { data: players }, { data: games }]) => {
-        if (match) setTeamMatch(match);
+        const refreshErr = matchErr || playersErr || gamesErr;
+    if (refreshErr) setError(refreshErr.message);
+    if (match) setTeamMatch(match);
         setTeamPlayers(players || []);
         setTeamGames(games || []);
         if (user && (players || []).some((x) => x.user_id === user.id)) {
@@ -304,13 +306,15 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   }, []);
 
   const refreshTeam = useCallback(async (matchId) => {
-    const [{ data: match }, { data: players }, { data: games }] = await Promise.all([
+    const [{ data: match, error: matchErr }, { data: players, error: playersErr }, { data: games, error: gamesErr }] = await Promise.all([
       supabase.from('jaq_team_matches').select('*').eq('id', matchId).single(),
       supabase.from('jaq_team_players').select('*').eq('match_id', matchId)
         .order('joined_at', { ascending: true }),
       supabase.from('jaq_games').select('*').eq('team_match_id', matchId)
         .order('board_index', { ascending: true }),
     ]);
+    const refreshErr = matchErr || playersErr || gamesErr;
+    if (refreshErr) setError(refreshErr.message);
     if (match) setTeamMatch(match);
     if (user && match && ['waiting', 'active'].includes(match.status)) {
       const isMember = (players || []).some((x) => x.user_id === user.id);
@@ -334,11 +338,15 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   const openTeamMatch = useCallback(async (match) => {
     setError('');
     setRemovedFromParty(false);
-    const { games } = await refreshTeam(match.id);
-    if (match.status === 'active' && match.mode === 'relay' && games[0]) {
-      openGame(games[0]);
-    } else {
-      setPhase('team');
+    setTeamMatch(match);
+    setPhase('team');
+    try {
+      const { games } = await refreshTeam(match.id);
+      if (match.status === 'active' && match.mode === 'relay' && games[0]) {
+        openGame(games[0]);
+      }
+    } catch (e) {
+      setError(e?.message || String(e));
     }
   }, [refreshTeam, openGame]);
 
@@ -409,6 +417,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     if (err) { setError(err.message); return; }
     const row = normalizeRow(data);
     if (row) openTeamMatch(row);
+    else setError('No se pudo crear la sala / Could not create the room');
   }
 
   async function joinTeamRoom() {
