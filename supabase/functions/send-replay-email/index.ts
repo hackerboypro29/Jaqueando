@@ -48,21 +48,24 @@ Deno.serve(async (req) => {
     scoreText, mode, filename, mime, videoBase64,
   } = body as Record<string, any>;
 
-  if (!whiteName || !blackName || !result || !videoBase64 || !filename) {
+  if (!videoBase64 || typeof videoBase64 !== 'string') {
+    console.error('missing videoBase64', Object.keys(body));
     return json({ ok: false, error: 'missing-fields' }, 400);
   }
-  if (typeof videoBase64 !== 'string' || videoBase64.length > MAX_BASE64_CHARS) {
+  if (videoBase64.length > MAX_BASE64_CHARS) {
     return json({ ok: false, error: 'too-large' }, 413);
   }
-  if (!/^[\w.-]+\.(webm|mp4)$/.test(String(filename))) {
-    return json({ ok: false, error: 'bad-filename' }, 400);
-  }
+  const safeWhite = whiteName || 'Blancas';
+  const safeBlack = blackName || 'Negras';
+  const safeResult = result || '';
+  const safeFilename = String(filename || 'jaqueando-partida.webm')
+    .replace(/[^\w.-]+/g, '-').replace(/^-+/, '') || 'jaqueando-partida.webm';
 
-  const whiteTeam = Array.isArray(teamWhite) && teamWhite.length ? teamWhite : [whiteName];
-  const blackTeam = Array.isArray(teamBlack) && teamBlack.length ? teamBlack : [blackName];
+  const whiteTeam = Array.isArray(teamWhite) && teamWhite.length ? teamWhite : [safeWhite];
+  const blackTeam = Array.isArray(teamBlack) && teamBlack.length ? teamBlack : [safeBlack];
   const title = headline || 'JAQUEANDO';
-  const sub = subline || (winnerName && loserName ? `Victoria contra ${loserName}` : String(result));
-  const subject = `♟️ Jaqueando ${title}: ${whiteTeam.join(' + ')} vs ${blackTeam.join(' + ')} (${result})`;
+  const sub = subline || (winnerName && loserName ? `Victoria contra ${loserName}` : String(safeResult));
+  const subject = `♟️ Jaqueando ${title}: ${whiteTeam.join(' + ')} vs ${blackTeam.join(' + ')} (${safeResult})`;
 
   const html = `<!doctype html><html><body style="margin:0;background:#0a1f18;font-family:Arial,sans-serif;color:#eef4f1">
   <div style="max-width:640px;margin:0 auto;padding:28px 20px">
@@ -76,7 +79,7 @@ Deno.serve(async (req) => {
         <tr><td style="padding:8px;border-bottom:1px solid #2c5c47"><strong>Negras / Black</strong></td>
             <td style="padding:8px;border-bottom:1px solid #2c5c47">${esc(blackTeam.join(' + '))}${blackElo ? ` · Elo ${esc(blackElo)}` : ''}</td></tr>
         <tr><td style="padding:8px;border-bottom:1px solid #2c5c47"><strong>Resultado / Result</strong></td>
-            <td style="padding:8px;border-bottom:1px solid #2c5c47">${esc(result)}${reason ? ` · ${esc(reason)}` : ''}</td></tr>
+            <td style="padding:8px;border-bottom:1px solid #2c5c47">${esc(safeResult)}${reason ? ` · ${esc(reason)}` : ''}</td></tr>
         ${scoreText ? `<tr><td style="padding:8px;border-bottom:1px solid #2c5c47"><strong>Puntos / Points</strong></td>
             <td style="padding:8px;border-bottom:1px solid #2c5c47">${esc(scoreText)}</td></tr>` : ''}
         ${mode ? `<tr><td style="padding:8px"><strong>Modo / Mode</strong></td>
@@ -99,7 +102,7 @@ Deno.serve(async (req) => {
       to: [{ email: toEmail }],
       subject,
       htmlContent: html,
-      attachment: [{ name: String(filename), content: videoBase64 }],
+      attachment: [{ name: safeFilename, content: videoBase64 }],
     }),
   });
 
