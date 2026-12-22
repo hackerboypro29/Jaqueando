@@ -88,6 +88,34 @@ publishable key to enable accounts/online locally.
 7. Push (or re-run the workflow) and verify the live site, signup email,
    verification redirect to Play, and a two-account online game.
 
+
+## Replay proof video + email
+
+When any game finishes (vs computer, online 1v1, team 2v2/4v4 random or
+private, relay or points), Jaqueando records a portrait replay video in
+the player's browser (canvas + MediaRecorder): intro with all player
+names and Elo/points, the board replaying every move, and a final
+**CHECKMATE — Victoria contra (username)** overlay (victory/draw wording
+adapts when it was not checkmate). Players see a notice that the game is
+recorded as proof, can preview/download/share the video, and the video
+is emailed as proof through the `send-replay-email` Edge Function.
+
+One-time setup (the Brevo API key is pasted by Luis himself into
+Supabase — never into chat or code):
+
+1. In Brevo, create an **API key** (not the SMTP key).
+2. Supabase Dashboard → Edge Functions → Secrets, add:
+   - `BREVO_API_KEY` — the Brevo API key
+   - `REPLAY_TO_EMAIL` — the inbox that receives proof videos
+3. Deploy the function: `supabase functions deploy send-replay-email`
+   (or paste `supabase/functions/send-replay-email/index.ts` in the
+   dashboard editor). Keep JWT verification on: only signed-in players
+   can trigger an email.
+4. Videos over ~7 MB are not emailed (download/share still work).
+   Browsers without MediaRecorder (older Safari) show a clear message
+   instead of a video. Guest computer games generate/download the
+   video but cannot email it until the player signs in.
+
 ## Honest limits
 
 - **Client-trusted online play.** Moves are validated by chess.js in each
