@@ -57,9 +57,10 @@ export function moveIntervalMs(count) {
 
 export function pickMimeType() {
   if (typeof MediaRecorder === 'undefined') return null;
+  // MP4 first: Brevo rejects .webm email attachments.
   const candidates = [
-    'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm',
     'video/mp4;codecs=avc1', 'video/mp4',
+    'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm',
   ];
   return candidates.find((m) => {
     try { return MediaRecorder.isTypeSupported(m); } catch { return false; }
