@@ -430,7 +430,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         {(ids || []).map((id) => (
           <p key={id} className={id === user.id ? 'team-me' : ''}>
             <Avatar name={profiles[id]?.username} color={profiles[id]?.avatar_color} size={24} />{' '}
-            {profiles[id]?.username || '♞'}{id === user.id ? ` (${t(lang, 'yourTeam')})` : ''}
+            {profiles[id]?.username || '…'}{id === user.id ? ` (${t(lang, 'yourTeam')})` : ''}
           </p>
         ))}
         {(!ids || ids.length === 0) && <p className="muted">—</p>}
@@ -456,7 +456,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
               {teamPlayers.map((pl) => (
                 <p key={pl.user_id}>
                   <Avatar name={profiles[pl.user_id]?.username} color={profiles[pl.user_id]?.avatar_color} size={24} />{' '}
-                  {profiles[pl.user_id]?.username || '♞'}
+                  {profiles[pl.user_id]?.username || '…'}
                 </p>
               ))}
             </div>
@@ -469,7 +469,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           <>
             <div className="team-rosters">
               {roster(teamMatch.white_team, `♔ ${t(lang, 'whiteTeam')}`)}
-              {roster(teamMatch.black_team, `♚ ${t(lang, 'blackTeam')}`)}
+              {roster(teamMatch.black_team, `${t(lang, 'blackTeam')}`)}
             </div>
             {teamMatch.mode === 'points' && (
               <>
@@ -534,7 +534,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         </label>
         {phase === 'searching' || phase === 'team-searching' ? (
           <>
-            <p className="searching-pulse">♞ {phase === 'team-searching'
+            <p className="searching-pulse">{phase === 'team-searching'
               ? `${t(lang, 'teamSearching')}${queueCount != null ? ` (${queueCount}/${teamSize * 2})` : ''}`
               : t(lang, 'searching')}</p>
             <button type="button" className="btn btn-ghost btn-block"
@@ -637,7 +637,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
               : chess.inCheck() ? t(lang, 'check')
               : isRelay
                 ? (myRelayTurn ? t(lang, 'yourTurn')
-                   : `${t(lang, 'turnOf')} ${profiles[relay?.playerId]?.username || '♞'}`)
+                   : `${t(lang, 'turnOf')} ${profiles[relay?.playerId]?.username || '…'}`)
               : chess.turn() === myColor ? t(lang, 'yourTurn') : '…'}
           {opening && <span className="opening-name"> · {opening}</span>}
         </p>
@@ -715,7 +715,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         <div className="chat-box">
           {chat.map((m) => (
             <p key={m.id} className={m.user_id === user.id ? 'chat-mine' : 'chat-theirs'}>
-              <strong>{profiles[m.user_id]?.username || '♞'}:</strong> {m.body}
+              <strong>{profiles[m.user_id]?.username || '…'}:</strong> {m.body}
             </p>
           ))}
           {chat.length === 0 && <p className="muted">—</p>}

@@ -15,7 +15,7 @@ export function AuthForm({ lang, mode, navigate }) {
   if (!supabaseConfigured) {
     return (
       <div className="card narrow">
-        <h2>♞ {mode === 'signup' ? t(lang, 'signup') : t(lang, 'login')}</h2>
+        <h2>{mode === 'signup' ? t(lang, 'signup') : t(lang, 'login')}</h2>
         <p>{t(lang, 'setupNotice')}</p>
         <button type="button" className="btn btn-primary" onClick={() => navigate('play')}>{t(lang, 'playNow')}</button>
       </div>
@@ -65,7 +65,7 @@ export function AuthForm({ lang, mode, navigate }) {
 
   return (
     <div className="card narrow">
-      <div className="auth-knight">♞</div>
+      <div className="auth-knight"><img className="auth-knight-img" src={`${import.meta.env.BASE_URL}pieces/wN.svg`} alt="" /></div>
       <h2>{mode === 'signup' ? t(lang, 'signup') : mode === 'forgot' ? t(lang, 'resetPassword') : t(lang, 'login')}</h2>
       {error && <p className="form-error">{error}</p>}
       {notice && <p className="form-notice">{notice}</p>}
@@ -135,7 +135,7 @@ export function VerifyPage({ lang, navigate, expired = false }) {
   if (expired) {
     return (
       <div className="verify-page card narrow">
-        <div className="verify-badge verify-badge-expired">♟</div>
+        <div className="verify-badge verify-badge-expired"><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bP.svg`} alt="" /></div>
         <h1>{t(lang, 'expiredTitle')}</h1>
         <p className="muted">{t(lang, 'expiredSub')}</p>
         {error && <p className="form-error">{error}</p>}
@@ -158,7 +158,7 @@ export function VerifyPage({ lang, navigate, expired = false }) {
   return (
     <div className="verify-page card narrow">
       <div className="verify-board" aria-hidden="true">
-        <span>♜</span><span>♞</span><span>♝</span><span>♛</span><span>♚</span><span>♝</span><span>♞</span><span>♜</span>
+        <span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bR.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bN.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bB.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bQ.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bK.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bB.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bN.svg`} alt="" /></span><span><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/bR.svg`} alt="" /></span>
       </div>
       <div className="verify-badge">✓</div>
       <h1>{t(lang, 'verifiedTitle')}</h1>
@@ -166,7 +166,7 @@ export function VerifyPage({ lang, navigate, expired = false }) {
       <p className="verify-count">{t(lang, 'redirecting')} {Math.max(0, count)} {t(lang, 'seconds')}…</p>
       <button type="button" className="btn btn-primary btn-block btn-big"
         onClick={() => { clearAuthCallback(); navigate('play'); }}>
-        ♞ {t(lang, 'playNow')}
+        {t(lang, 'playNow')}
       </button>
     </div>
   );
@@ -189,7 +189,7 @@ export function RecoveryPage({ lang, navigate }) {
 
   return (
     <div className="verify-page card narrow">
-      <div className="verify-badge">♚</div>
+      <div className="verify-badge"><img className="verify-piece" src={`${import.meta.env.BASE_URL}pieces/wK.svg`} alt="" /></div>
       <h1>{t(lang, 'resetPassword')}</h1>
       {error && <p className="form-error">{error}</p>}
       <form onSubmit={submit}>

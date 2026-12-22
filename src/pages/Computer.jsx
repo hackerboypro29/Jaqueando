@@ -230,12 +230,12 @@ export default function Computer({ lang, settings }) {
           <span>{t(lang, 'chooseColor')}</span>
           <select value={colorChoice} onChange={(e) => setColorChoice(e.target.value)}>
             <option value="w">♔ {t(lang, 'white')}</option>
-            <option value="b">♚ {t(lang, 'black')}</option>
+            <option value="b">{t(lang, 'black')}</option>
             <option value="random">🎲 {t(lang, 'random')}</option>
           </select>
         </label>
         <button type="button" className="btn btn-primary btn-block" onClick={() => newGame()}>
-          ♞ {t(lang, 'newGame')}
+          {t(lang, 'newGame')}
         </button>
         <div className="btn-row">
           <button type="button" className="btn btn-ghost" onClick={undo} disabled={!sans.length}>{t(lang, 'undo')}</button>

@@ -34,12 +34,12 @@ export function HomePage({ lang, settings, navigate, user }) {
     <div className="home">
       <section className="hero">
         <div className="hero-text">
-          <p className="hero-kicker">♞ JAQUEANDO</p>
+          <p className="hero-kicker">JAQUEANDO</p>
           <h1>{t(lang, 'heroTitle')}</h1>
           <p className="hero-sub">{t(lang, 'heroSub')}</p>
           <div className="btn-row">
             <button type="button" className="btn btn-primary btn-big" onClick={() => navigate('play')}>
-              ♞ {t(lang, 'playNow')}
+              {t(lang, 'playNow')}
             </button>
             <button type="button" className="btn btn-gold btn-big" onClick={() => navigate('online')}>
               🌐 {t(lang, 'playOnline')}
