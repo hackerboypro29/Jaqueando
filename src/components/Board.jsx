@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
-import { GLYPHS } from '../lib/util.js';
 import { t } from '../lib/i18n.js';
 
 /**
@@ -120,7 +119,7 @@ export default function Board({
                   onDragStart={(e) => { setDragFrom(square); setSelected(square); e.dataTransfer.effectAllowed = 'move'; }}
                   onDragEnd={() => setDragFrom(null)}
                 >
-                  {GLYPHS[piece.color + piece.type]}
+                  <img className="piece-img" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={false} />
                 </span>
               )}
             </button>
@@ -143,7 +142,7 @@ export default function Board({
                     setPromotion(null);
                   }}
                 >
-                  {GLYPHS[promotion.color + type]}
+                  <img className="piece-img" src={`${import.meta.env.BASE_URL}pieces/${promotion.color}${type.toUpperCase()}.svg`} alt="" draggable={false} />
                 </button>
               ))}
             </div>

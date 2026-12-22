@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GLYPHS, capturedInfo, formatClock, pgnToFens } from '../lib/util.js';
+import { capturedInfo, formatClock, pgnToFens } from '../lib/util.js';
 import { t } from '../lib/i18n.js';
 import Board from './Board.jsx';
 
@@ -26,7 +26,7 @@ export function PlayerBar({ name, sub, color, fen, clockMs, active, lang }) {
         </div>
         <div className="captured-pieces" aria-label={t(lang, 'captured')}>
           {captured.map((type, i) => (
-            <span key={i} className={`captured piece-${capturedColor}`}>{GLYPHS[capturedColor + type]}</span>
+            <img key={i} className="captured-img" src={`${import.meta.env.BASE_URL}pieces/${capturedColor}${type.toUpperCase()}.svg`} alt="" />
           ))}
           {diff > 0 && <span className="material-diff">+{diff}</span>}
         </div>
@@ -74,7 +74,7 @@ export function GameOverModal({ title, sub, lang, onRematch, onClose, rematchLab
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true">
       <div className="modal-box">
-        <div className="modal-knight">♞</div>
+        <div className="modal-knight"><img src={`${import.meta.env.BASE_URL}pieces/bN.svg`} alt="" /></div>
         <h2>{title}</h2>
         {sub && <p className="muted">{sub}</p>}
         <div className="modal-actions">
