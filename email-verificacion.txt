@@ -1,0 +1,43 @@
+Subject: ♞ Verifica tu cuenta de Jaqueando y a jugar
+
+<!doctype html>
+<html lang="es">
+<body style="margin:0;padding:0;background:#141f2e;font-family:'Segoe UI',Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141f2e;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#1f2f44;border:1px solid #33465f;border-radius:18px;overflow:hidden;">
+        <tr><td style="background:#0b8a61;padding:26px 32px;text-align:center;">
+          <div style="font-size:52px;line-height:1;color:#ffffff;">♞</div>
+          <div style="font-size:30px;font-weight:800;color:#ffffff;">Jaque<span style="color:#d9a441;">ando</span></div>
+          <div style="color:#d7f5e8;font-size:14px;">Ajedrez gratis en español</div>
+        </td></tr>
+        <tr><td style="padding:30px 34px;color:#eef4f1;">
+          <h1 style="margin:0 0 12px;font-size:24px;">¡Tu tablero te espera! ♟</h1>
+          <p style="margin:0 0 14px;line-height:1.6;color:#c8d6e4;">
+            Gracias por crear tu cuenta en <strong style="color:#eef4f1;">Jaqueando</strong>.
+            Confirma tu correo con el botón y te llevamos directo a jugar tu primera partida.
+          </p>
+          <p style="margin:0 0 22px;line-height:1.6;color:#a9bccd;font-size:14px;">
+            Thanks for joining Jaqueando. Confirm your email and we will take you straight to your first game.
+          </p>
+          <table role="presentation" cellpadding="0" cellspacing="0" align="center">
+            <tr><td style="border-radius:12px;background:linear-gradient(145deg,#12b981,#0b8a61);">
+              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 34px;color:#ffffff;font-weight:800;font-size:17px;text-decoration:none;">✓ Verificar mi cuenta y jugar</a>
+            </td></tr>
+          </table>
+          <p style="margin:24px 0 6px;font-size:13px;color:#a9bccd;line-height:1.6;">
+            ¿El botón no funciona? Copia este enlace en tu navegador:<br />
+            <a href="{{ .ConfirmationURL }}" style="color:#12b981;word-break:break-all;">{{ .ConfirmationURL }}</a>
+          </p>
+          <p style="margin:16px 0 0;font-size:13px;color:#a9bccd;line-height:1.6;">
+            Si no creaste esta cuenta, ignora este correo. Nadie podrá jugar con tu nombre.
+          </p>
+        </td></tr>
+        <tr><td style="padding:16px 32px;background:#1a2839;text-align:center;color:#a9bccd;font-size:12px;">
+          ♞ Jaqueando · En línea · Puzzles · Elo · Lecciones
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
