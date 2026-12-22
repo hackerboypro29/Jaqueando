@@ -282,7 +282,7 @@ export async function sendReplayEmail(blob, meta = {}) {
       result: meta.result, reason: meta.reason,
       winnerName: title.winner, loserName: title.loser,
       headline: title.headline, subline: title.subline,
-      scoreText: meta.scoreText || '', mode: meta.mode || '',
+      scoreText: meta.scoreText || '', mode: meta.mode || '', moves: meta.moves || [],
       filename: meta.filename || videoFilename(meta),
       mime: blob.type || 'video/webm',
       videoBase64: await blobToBase64(blob),
