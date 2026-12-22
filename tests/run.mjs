@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import { findBestMove, evaluate, LEVELS } from '../src/lib/engine.js';
 import { PUZZLES, openingName } from '../src/lib/data.js';
 import { relayTurn, teamScore, teamColorOf, lateJoinTeam, emptySeats, waitingPlayers, teamInviteLink, relayInsertIndex } from '../src/lib/team.js';
+import { replayTitle, videoFilename, moveIntervalMs, winnerLoser } from '../src/lib/replayVideo.js';
 
 let passed = 0;
 let failed = 0;
@@ -178,6 +179,31 @@ console.log('Party admin (early start / late join / kick):');
   check('invite link carries code',
     teamInviteLink('https://hackerboypro29.github.io', '/Jaqueando/', 'ABC123')
       === 'https://hackerboypro29.github.io/Jaqueando/#/online?team=ABC123');
+}
+
+console.log('Replay video helpers:');
+{
+  const mate = replayTitle({ result: '1-0', reason: 'checkmate', whiteName: 'hackerboy', blackName: 'brian', lang: 'es' });
+  check('checkmate headline', mate.headline === 'CHECKMATE');
+  check('victoria contra loser', mate.subline === 'Victoria contra brian', mate.subline);
+  const resign = replayTitle({ result: '0-1', reason: 'resigned', whiteName: 'hackerboy', blackName: 'brian', lang: 'es' });
+  check('non-checkmate win is VICTORIA not CHECKMATE', resign.headline === 'VICTORIA');
+  check('resign subline names loser', resign.subline === 'Victoria contra hackerboy', resign.subline);
+  const draw = replayTitle({ result: '1/2-1/2', reason: 'stalemate', whiteName: 'a', blackName: 'b', lang: 'en' });
+  check('draw headline', draw.headline === 'DRAW' && draw.winner === null);
+  const team = replayTitle({
+    result: '1-0', reason: 'checkmate', whiteName: 'w1', blackName: 'b1',
+    teamWhite: ['w1', 'w2', 'w3', 'w4'], teamBlack: ['b1', 'b2', 'b3', 'b4'], lang: 'es',
+  });
+  check('team subline lists all losers', team.subline === 'Victoria contra b1 + b2 + b3 + b4', team.subline);
+  check('winnerLoser team labels', winnerLoser({
+    result: '0-1', teamWhite: ['w1', 'w2'], teamBlack: ['b1', 'b2'],
+  }).winner === 'b1 + b2');
+  const fn = videoFilename({ whiteName: 'Hacker Boy', blackName: 'brián', date: '2026-12-22' }, 'webm');
+  check('video filename slug+date', fn === 'jaqueando-hacker-boy-vs-brian-2026-12-22.webm', fn);
+  check('move interval short game 450ms', moveIntervalMs(20) === 450);
+  check('move interval caps long game', moveIntervalMs(200) * 200 <= 41000 && moveIntervalMs(200) >= 120);
+  check('move interval empty safe', moveIntervalMs(0) === 450);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
