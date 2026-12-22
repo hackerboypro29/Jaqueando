@@ -442,3 +442,5 @@ html[data-theme='light'] .form-error { color: #8f1d17; }
   .btn-big { padding: 12px 16px; font-size: 15px; }
   .promotion-choice { width: 60px; height: 60px; font-size: 42px; }
 }
+
+.logo-knight-img{width:30px;height:30px;display:block}.footer-knight{width:20px;height:20px;vertical-align:-4px}.auth-knight-img{width:72px;height:72px}.verify-piece{width:34px;height:34px;vertical-align:middle}

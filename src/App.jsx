@@ -163,7 +163,7 @@ export default function App() {
     <div className="app">
       <header className="site-header">
         <button type="button" className="logo" onClick={() => navigate('home')} aria-label="Jaqueando">
-          <span className="logo-knight">♞</span>
+          <span className="logo-knight"><img className="logo-knight-img" src={`${import.meta.env.BASE_URL}pieces/wN.svg`} alt="" /></span>
           <span className="logo-text">Jaque<span>ando</span></span>
         </button>
         <nav className="main-nav" aria-label="Main">
@@ -206,7 +206,7 @@ export default function App() {
       <main className="site-main">{content}</main>
 
       <footer className="site-footer">
-        <p>♞ <strong>Jaqueando</strong> — {t(lang, 'tagline')}</p>
+        <p><img className="footer-knight" src={`${import.meta.env.BASE_URL}pieces/wN.svg`} alt="" /> <strong>Jaqueando</strong> — {t(lang, 'tagline')}</p>
         <p className="muted">{t(lang, 'footerNote')}</p>
         <p className="footer-links">
           <a href={`${import.meta.env.BASE_URL}que-es-jaqueando.html`}>{t(lang, 'whatIs')}</a>
