@@ -6,7 +6,7 @@ import { supabase, supabaseConfigured } from '../lib/supabase.js';
 import { TIME_CONTROLS, openingName } from '../lib/data.js';
 import { playSound } from '../lib/util.js';
 import { t } from '../lib/i18n.js';
-import { relayTurn, teamColorOf, teamScore } from '../lib/team.js';
+import { relayTurn, teamColorOf, teamScore, emptySeats, waitingPlayers, teamInviteLink } from '../lib/team.js';
 
 function normalizeRow(data) {
   if (!data) return null;
@@ -34,6 +34,10 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   const [queueCount, setQueueCount] = useState(null);
   const [resumeTeam, setResumeTeam] = useState(null);
   const [orientationOverride, setOrientationOverride] = useState(null);
+  const [removedFromParty, setRemovedFromParty] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const wasTeamMemberRef = useRef(false);
+  const inviteTriedRef = useRef(false);
   const gameRef = useRef(null);
   gameRef.current = game;
 
@@ -74,14 +78,26 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     setOrientationOverride(null);
     loadProfiles(g);
     if (g.team_match_id) {
-      supabase.from('jaq_team_matches').select('*').eq('id', g.team_match_id).single()
-        .then(({ data: match }) => { if (match) setTeamMatch(match); });
+      Promise.all([
+        supabase.from('jaq_team_matches').select('*').eq('id', g.team_match_id).single(),
+        supabase.from('jaq_team_players').select('*').eq('match_id', g.team_match_id)
+          .order('joined_at', { ascending: true }),
+        supabase.from('jaq_games').select('*').eq('team_match_id', g.team_match_id)
+          .order('board_index', { ascending: true }),
+      ]).then(([{ data: match }, { data: players }, { data: games }]) => {
+        if (match) setTeamMatch(match);
+        setTeamPlayers(players || []);
+        setTeamGames(games || []);
+        if (user && (players || []).some((x) => x.user_id === user.id)) {
+          wasTeamMemberRef.current = true;
+        }
+      });
     }
     const { data } = await supabase.from('jaq_chat_messages')
       .select('*').eq('game_id', g.id).order('created_at', { ascending: true }).limit(100);
     setChat(data || []);
     playSound('start', settings.sound);
-  }, [loadProfiles, settings.sound]);
+  }, [loadProfiles, settings.sound, user]);
 
   // Offer to resume an active game.
   useEffect(() => {
@@ -296,6 +312,16 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         .order('board_index', { ascending: true }),
     ]);
     if (match) setTeamMatch(match);
+    if (user && match && ['waiting', 'active'].includes(match.status)) {
+      const isMember = (players || []).some((x) => x.user_id === user.id);
+      if (isMember) wasTeamMemberRef.current = true;
+      else if (wasTeamMemberRef.current) {
+        wasTeamMemberRef.current = false;
+        setRemovedFromParty(true);
+        setGame(null);
+        setPhase('removed');
+      }
+    }
     setTeamPlayers(players || []);
     setTeamGames(games || []);
     loadTeamProfiles([
@@ -303,10 +329,11 @@ export default function Online({ lang, settings, user, profile, navigate }) {
       ...(match?.white_team || []), ...(match?.black_team || []),
     ]);
     return { match, players: players || [], games: games || [] };
-  }, [loadTeamProfiles]);
+  }, [loadTeamProfiles, user]);
 
   const openTeamMatch = useCallback(async (match) => {
     setError('');
+    setRemovedFromParty(false);
     const { games } = await refreshTeam(match.id);
     if (match.status === 'active' && match.mode === 'relay' && games[0]) {
       openGame(games[0]);
@@ -329,6 +356,12 @@ export default function Online({ lang, settings, user, profile, navigate }) {
       .subscribe();
     return () => { clearInterval(iv); supabase.removeChannel(channel); };
   }, [phase, teamMatch?.id, refreshTeam]);
+
+  useEffect(() => {
+    if (phase !== 'game' || !teamMatch?.id || !isTeamGame) return undefined;
+    const iv = setInterval(() => refreshTeam(teamMatch.id), 4000);
+    return () => clearInterval(iv);
+  }, [phase, teamMatch?.id, isTeamGame, refreshTeam]);
 
   // Relay match just started while waiting in the lobby: open the board.
   useEffect(() => {
@@ -383,19 +416,176 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     const code = teamJoinCode.trim().toUpperCase();
     if (!code) return;
     const { data, error: err } = await supabase.rpc('jaq_join_team_match', { p_room_code: code });
+    if (err) {
+      setError(err.message && err.message.includes('kicked')
+        ? t(lang, 'kickedJoinError') : err.message);
+      return;
+    }
+    const row = normalizeRow(data);
+    if (row) openTeamMatch(row);
+  }
+
+  // Party admin (owner of a private team room).
+  const isPartyOwner = Boolean(teamMatch && user
+    && teamMatch.created_by === user.id && teamMatch.room_code);
+
+  async function startTeamNow() {
+    setError('');
+    const { data, error: err } = await supabase.rpc('jaq_start_team_match_now',
+      { p_match_id: teamMatch.id });
     if (err) { setError(err.message); return; }
     const row = normalizeRow(data);
     if (row) openTeamMatch(row);
   }
 
+  async function kickPlayer(userId) {
+    setError('');
+    const { error: err } = await supabase.rpc('jaq_kick_team_player',
+      { p_match_id: teamMatch.id, p_user_id: userId });
+    if (err) { setError(err.message); return; }
+    await refreshTeam(teamMatch.id);
+  }
+
+  async function resetTeamCode() {
+    setError('');
+    const { data, error: err } = await supabase.rpc('jaq_reset_team_code',
+      { p_match_id: teamMatch.id });
+    if (err) { setError(err.message); return; }
+    if (data) setTeamMatch((prev) => (prev ? { ...prev, room_code: data } : prev));
+    setInviteCopied(false);
+    await refreshTeam(teamMatch.id);
+  }
+
+  async function copyInvite() {
+    if (!teamMatch?.room_code) return;
+    const link = teamInviteLink(window.location.origin, window.location.pathname,
+      teamMatch.room_code);
+    try {
+      await navigator.clipboard.writeText(
+        `Jaqueando ${teamMatch.team_size}v${teamMatch.team_size}: ${link} (${teamMatch.room_code})`);
+      setInviteCopied(true);
+    } catch { setError(link); }
+  }
+
   async function leaveTeamRoom() {
-    if (teamMatch?.status === 'waiting') {
+    if (teamMatch?.status === 'waiting' || isPartyOwner) {
       const { error: err } = await supabase.rpc('jaq_cancel_team_match', { p_match_id: teamMatch.id });
       if (err) { setError(err.message); return; }
     }
+    wasTeamMemberRef.current = false;
     setTeamMatch(null); setTeamPlayers([]); setTeamGames([]);
     setPhase('lobby');
   }
+
+  // Invite link: #/online?team=CODE (or ?team=CODE) prefills and
+  // auto-joins once signed in, including late join after start.
+  useEffect(() => {
+    if (inviteTriedRef.current) return;
+    const fromHash = new URLSearchParams(
+      (window.location.hash.split('?')[1] || '')).get('team');
+    const fromSearch = new URLSearchParams(window.location.search).get('team');
+    let code = (fromHash || fromSearch || '').trim().toUpperCase();
+    if (code) sessionStorage.setItem('jaq_team_invite', code);
+    else code = (sessionStorage.getItem('jaq_team_invite') || '').trim().toUpperCase();
+    if (!code) return;
+    setTeamJoinCode(code);
+    if (!user) return; // join after sign-in, code is saved
+    inviteTriedRef.current = true;
+    sessionStorage.removeItem('jaq_team_invite');
+    (async () => {
+      const { data, error: err } = await supabase.rpc('jaq_join_team_match',
+        { p_room_code: code });
+      if (err) {
+        setError(err.message && err.message.includes('kicked')
+          ? t(lang, 'kickedJoinError') : err.message);
+        return;
+      }
+      const row = normalizeRow(data);
+      if (row) openTeamMatch(row);
+    })();
+  }, [user, lang, openTeamMatch]);
+
+
+  // Party table: players, empty seats, invite, owner controls.
+  // Visible in the lobby and inside the game.
+  const partyPanel = () => {
+    if (!teamMatch?.room_code) return null;
+    const limit = teamMatch.team_size * 2;
+    const empty = emptySeats(teamPlayers.length, teamMatch.team_size);
+    const substitutes = teamMatch.mode === 'points' && teamMatch.status === 'active'
+      ? waitingPlayers(teamPlayers, teamGames) : [];
+    return (
+      <div className="party-panel">
+        <h3>👑 {t(lang, 'partyTable')} · {teamPlayers.length}/{limit} {t(lang, 'playersInParty')}</h3>
+        <div className="party-players">
+          {teamPlayers.map((pl) => (
+            <div key={pl.user_id} className="party-player-row">
+              <span>
+                <Avatar name={profiles[pl.user_id]?.username}
+                  color={profiles[pl.user_id]?.avatar_color} size={24} />{' '}
+                {profiles[pl.user_id]?.username || '…'}
+                {pl.user_id === teamMatch.created_by ? ` 👑 ${t(lang, 'partyOwner')}` : ''}
+                {pl.team ? ` · ${t(lang, pl.team === 'white' ? 'whiteTeam' : 'blackTeam')}` : ''}
+                {substitutes.some((x) => x.user_id === pl.user_id)
+                  ? ` · ⏳ ${t(lang, 'waitingSeat')}` : ''}
+              </span>
+              {isPartyOwner && pl.user_id !== user.id
+                && ['waiting', 'active'].includes(teamMatch.status) && (
+                <button type="button" className="btn btn-danger-ghost btn-small"
+                  onClick={() => kickPlayer(pl.user_id)}>{t(lang, 'kick')}</button>
+              )}
+            </div>
+          ))}
+          {Array.from({ length: empty }).map((_, i) => (
+            <div key={`empty-${i}`} className="party-player-row party-empty-seat">
+              <span>🪑 {t(lang, 'emptySeat')}</span>
+            </div>
+          ))}
+        </div>
+        {empty > 0 && ['waiting', 'active'].includes(teamMatch.status) && (
+          <div className="party-invite">
+            <p className="searching-pulse">
+              ⏳ {t(lang, 'waitingMore')} {empty} {t(lang, 'morePlayers')}
+            </p>
+            <p className="muted">{t(lang, 'lateJoinNote')}</p>
+            <div className="btn-row">
+              <button type="button" className="btn btn-gold"
+                onClick={() => navigator.clipboard
+                  && navigator.clipboard.writeText(teamMatch.room_code)}>
+                {t(lang, 'copyCode')}: {teamMatch.room_code}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={copyInvite}>
+                📩 {inviteCopied ? t(lang, 'inviteCopied') : t(lang, 'copyInvite')}
+              </button>
+            </div>
+          </div>
+        )}
+        {isPartyOwner && ['waiting', 'active'].includes(teamMatch.status) && (
+          <div className="party-owner-controls">
+            {teamMatch.status === 'waiting' && (
+              <>
+                <button type="button" className="btn btn-primary btn-block"
+                  disabled={teamPlayers.length < 2} onClick={startTeamNow}>
+                  ▶ {t(lang, 'startNow')} ({teamPlayers.length}/{limit})
+                </button>
+                <p className="muted">{teamPlayers.length < 2
+                  ? t(lang, 'needTwoToStart') : t(lang, 'startNowNote')}</p>
+              </>
+            )}
+            <div className="btn-row">
+              <button type="button" className="btn btn-ghost" onClick={resetTeamCode}>
+                🔑 {t(lang, 'resetCode')}: {teamMatch.room_code}
+              </button>
+              <button type="button" className="btn btn-danger-ghost" onClick={leaveTeamRoom}>
+                {t(lang, 'closeParty')}
+              </button>
+            </div>
+            <p className="muted">{t(lang, 'resetCodeNote')}</p>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (!supabaseConfigured) {
     return (
@@ -415,6 +605,27 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           <button type="button" className="btn btn-primary" onClick={() => navigate('signup')}>{t(lang, 'signup')}</button>
           <button type="button" className="btn btn-ghost" onClick={() => navigate('login')}>{t(lang, 'login')}</button>
         </div>
+      </div>
+    );
+  }
+
+  if (phase === 'removed' || removedFromParty) {
+    return (
+      <div className="card narrow">
+        <h2>🚪 {t(lang, 'teamChess')}</h2>
+        <p>{t(lang, 'removedFromParty')}</p>
+        <form className="inline-form" onSubmit={(e) => {
+          e.preventDefault(); setRemovedFromParty(false); joinTeamRoom();
+        }}>
+          <input value={teamJoinCode} onChange={(e) => setTeamJoinCode(e.target.value.toUpperCase())}
+            placeholder={t(lang, 'roomCode')} maxLength={8} aria-label={t(lang, 'roomCode')} />
+          <button type="submit" className="btn btn-primary">{t(lang, 'joinTeamRoom')}</button>
+        </form>
+        {error && <p className="form-error">{error}</p>}
+        <button type="button" className="btn btn-ghost btn-block"
+          onClick={() => { setRemovedFromParty(false); setTeamMatch(null); setPhase('lobby'); }}>
+          {t(lang, 'newGame')}
+        </button>
       </div>
     );
   }
@@ -446,29 +657,19 @@ export default function Online({ lang, settings, user, profile, navigate }) {
             <p className="searching-pulse">
               {t(lang, 'waitingPlayers')} {teamPlayers.length}/{needed} {t(lang, 'playersWaiting')}
             </p>
-            {teamMatch.room_code && (
-              <button type="button" className="btn btn-gold btn-block"
-                onClick={() => navigator.clipboard && navigator.clipboard.writeText(teamMatch.room_code)}>
-                {t(lang, 'copyCode')}: {teamMatch.room_code}
+            {partyPanel()}
+            {!isPartyOwner && (
+              <button type="button" className="btn btn-ghost btn-block" onClick={leaveTeamRoom}>
+                {t(lang, 'leaveRoom')}
               </button>
             )}
-            <div className="team-players">
-              {teamPlayers.map((pl) => (
-                <p key={pl.user_id}>
-                  <Avatar name={profiles[pl.user_id]?.username} color={profiles[pl.user_id]?.avatar_color} size={24} />{' '}
-                  {profiles[pl.user_id]?.username || '…'}
-                </p>
-              ))}
-            </div>
-            <button type="button" className="btn btn-ghost btn-block" onClick={leaveTeamRoom}>
-              {t(lang, 'leaveRoom')}
-            </button>
           </>
         )}
         {teamMatch.status !== 'waiting' && (
           <>
+            {partyPanel()}
             <div className="team-rosters">
-              {roster(teamMatch.white_team, `♔ ${t(lang, 'whiteTeam')}`)}
+              {roster(teamMatch.white_team, t(lang, 'whiteTeam'))}
               {roster(teamMatch.black_team, `${t(lang, 'blackTeam')}`)}
             </div>
             {teamMatch.mode === 'points' && (
@@ -657,6 +858,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           <span><Avatar name={blackProfile?.username} color={blackProfile?.avatar_color} size={28} /> {nameFor('b')}</span>
         </div>
         <p className="muted">{tc[lang]} · {t(lang, tc.category)}</p>
+        {isTeamGame && partyPanel()}
 
         {game.draw_offer_by && !drawOfferMine && !finished && (
           <div className="offer-box">
