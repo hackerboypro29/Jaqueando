@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS = {
 
 function routeFromHash() {
   const hash = window.location.hash;
-  if (hash.startsWith('#/')) return hash.slice(2) || 'home';
+  if (hash.startsWith('#/')) return hash.slice(2).split('?')[0] || 'home'; // invite links: #/online?team=CODE
   return 'home';
 }
 
