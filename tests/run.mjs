@@ -3,6 +3,7 @@
 import { Chess } from 'chess.js';
 import { findBestMove, evaluate, LEVELS } from '../src/lib/engine.js';
 import { PUZZLES, openingName } from '../src/lib/data.js';
+import { relayTurn, teamScore, teamColorOf } from '../src/lib/team.js';
 
 let passed = 0;
 let failed = 0;
@@ -102,6 +103,34 @@ console.log('Openings:');
 check('Ruy Lopez recognized', openingName(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'en') === 'Ruy López');
 check('Sicilian recognized in Spanish', openingName(['e4', 'c5'], 'es') === 'Defensa Siciliana');
 check('London recognized', openingName(['d4', 'd5', 'Bf4'], 'en') === 'London System');
+
+console.log('Team chess:');
+{
+  const game = { mode: 'relay', white_team: ['w1', 'w2'], black_team: ['b1', 'b2'], moves: [] };
+  check('relay ply0 designated w1', relayTurn(game).playerId === 'w1');
+  game.moves = [{}];
+  check('relay ply1 designated b1', relayTurn(game).playerId === 'b1');
+  game.moves = [{}, {}];
+  check('relay ply2 designated w2', relayTurn(game).playerId === 'w2');
+  game.moves = [{}, {}, {}];
+  check('relay ply3 designated b2', relayTurn(game).playerId === 'b2');
+  game.moves = [{}, {}, {}, {}];
+  check('relay ply4 rotates back to w1', relayTurn(game).playerId === 'w1');
+  const g4 = { mode: 'relay', white_team: ['w1','w2','w3','w4'], black_team: ['b1','b2','b3','b4'],
+    moves: Array(14).fill({}) };
+  check('relay 4v4 ply14 designated w4', relayTurn(g4).playerId === 'w4');
+  check('teamColorOf finds teammate', teamColorOf(game, 'b2') === 'b');
+  const boards = [
+    { status: 'finished', result: '1-0', white_id: 'w1', black_id: 'b1' },
+    { status: 'finished', result: '1-0', white_id: 'b2', black_id: 'w2' },
+    { status: 'finished', result: '1/2-1/2', white_id: 'w3', black_id: 'b3' },
+    { status: 'active', result: null, white_id: 'b4', black_id: 'w4' },
+  ];
+  const score = teamScore(boards, ['w1','w2','w3','w4'], ['b1','b2','b3','b4']);
+  check('points score white 1.5', score.white === 1.5, JSON.stringify(score));
+  check('points score black 1.5', score.black === 1.5, JSON.stringify(score));
+  check('points finished count 3/4', score.finished === 3 && score.total === 4);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
