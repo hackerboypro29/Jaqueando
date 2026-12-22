@@ -119,7 +119,7 @@ export const TIME_CONTROLS = [
 ];
 
 export const LESSONS = [
-  { id: 'piezas', icon: '♞',
+  { id: 'piezas', icon: '🐴',
     title: { es: 'Cómo se mueve cada pieza', en: 'How each piece moves' },
     body: {
       es: ['♙ Peón: avanza 1 casilla (2 desde su inicio), captura en diagonal y corona al llegar al final.',
@@ -151,7 +151,7 @@ export const LESSONS = [
         'Queen and king: the queen lands next to the enemy king protected by your king or a bishop.',
         'Practice these patterns in Puzzles: they show up in real games all the time.'],
     } },
-  { id: 'aperturas', icon: '♟',
+  { id: 'aperturas', icon: '♟️',
     title: { es: 'Aperturas básicas', en: 'Basic openings' },
     body: {
       es: ['Tres reglas de oro: controla el centro (e4/d4), desarrolla caballos y alfiles, y enroca temprano para proteger tu rey.',
