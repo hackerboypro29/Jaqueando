@@ -35,7 +35,7 @@ export default function ReplayVideoPanel({ meta, lang }) {
         if (cancelled) return;
         setEmailStatus(sent.ok ? 'sent'
           : sent.error === 'too-large' ? 'too-large'
-          : sent.error === 'no-session' ? 'no-session' : 'failed');
+          : sent.error === 'no-session' ? 'no-session' : `failed:${sent.error || 'unknown'}`);
       } catch {
         if (!cancelled) setState('error');
       }
@@ -68,7 +68,7 @@ export default function ReplayVideoPanel({ meta, lang }) {
     failed: t(lang, 'replayEmailFailed'),
     'too-large': t(lang, 'replayEmailTooLarge'),
     'no-session': t(lang, 'replayEmailNoSession'),
-  }[emailStatus];
+  }[emailStatus] || (emailStatus.startsWith('failed:') ? `${t(lang, 'replayEmailFailed')} (${emailStatus.slice(7)})` : '');
 
   return (
     <section className="replay-video card" aria-live="polite">
