@@ -288,7 +288,11 @@ export async function sendReplayEmail(blob, meta = {}) {
       videoBase64: await blobToBase64(blob),
     },
   });
-  if (error) return { ok: false, error: error.message || 'function-error' };
+  if (error) {
+    let detail = error.message || 'function-error';
+    try { const j = await error.context?.json(); if (j?.error) detail = j.error; } catch { /* keep message */ }
+    return { ok: false, error: detail };
+  }
   if (data && data.ok === false) return { ok: false, error: data.error || 'send-failed' };
   return { ok: true };
 }
