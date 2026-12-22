@@ -457,3 +457,32 @@ html[data-theme='light'] .form-error { color: #8f1d17; }
   .party-panel { padding: 10px; }
   .party-player-row { font-size: 14px; }
 }
+
+/* Replay proof video */
+.replay-video {
+  margin: 16px 0; text-align: center;
+  background: linear-gradient(160deg, #0d2b21, var(--panel) 55%);
+  border: 2px solid var(--gold);
+}
+.replay-video h3 { color: var(--gold); margin-bottom: 2px; }
+.replay-headline {
+  font-size: clamp(28px, 6vw, 44px); font-weight: 900; letter-spacing: 1px;
+  color: var(--gold); margin: 4px 0; text-shadow: 0 2px 14px rgba(217, 164, 65, 0.45);
+}
+.replay-notice { color: var(--muted); font-size: 14px; }
+.replay-progress {
+  height: 12px; border-radius: 999px; overflow: hidden;
+  background: var(--bg-soft); border: 1px solid var(--border); margin: 10px 0;
+}
+.replay-progress span {
+  display: block; height: 100%;
+  background: linear-gradient(90deg, var(--emerald), var(--gold));
+  transition: width 0.25s ease;
+}
+.replay-player {
+  width: min(100%, 360px); aspect-ratio: 2 / 3; border-radius: 14px;
+  border: 2px solid var(--gold); background: #0a1f18; margin: 8px auto;
+}
+.replay-video .btn-row { justify-content: center; }
+.replay-video .btn-row .btn { flex: 0 1 auto; text-decoration: none; }
+.replay-email-status { font-weight: 700; color: var(--emerald); }
