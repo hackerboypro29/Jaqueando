@@ -22,8 +22,13 @@ design (deep slate + emerald + gold), SVG pieces, WebAudio sounds.
   private team room code, in two modes: **Relay** (one board, teammates
   share a color and rotate moves, team chat) and **Points** (parallel
   1v1 boards, live team scoreboard, win = 1, draw = 0.5). Bigger board
-  in team modes only. Schema: `supabase-teams.sql` (also merged into
-  `supabase.sql`).
+  in team modes only. **Party admin** in private team rooms: the owner
+  can start early with uneven teams (others late-join by code/invite
+  link up to the 4/8 limit), kick players, and reset the lobby code
+  from inside (kicked players can only return with the new code);
+  empty seats and invite copy are shown in the lobby and in game.
+  Schema: `supabase-teams.sql` + `supabase-party.sql` (both merged
+  into `supabase.sql`).
 - **Users** — username at signup, profiles (avatar color, bio, country),
   player search, public profiles, follow/unfollow, recent games with replay.
 - **Leaderboard** — overall / bullet / blitz / rapid / puzzles, top 100,
