@@ -6,6 +6,7 @@ import { supabase, supabaseConfigured } from '../lib/supabase.js';
 import { TIME_CONTROLS, openingName } from '../lib/data.js';
 import { playSound } from '../lib/util.js';
 import { t } from '../lib/i18n.js';
+import { relayTurn, teamColorOf, teamScore } from '../lib/team.js';
 
 function normalizeRow(data) {
   if (!data) return null;
@@ -24,11 +25,23 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   const [now, setNow] = useState(Date.now());
   const [opponentOnline, setOpponentOnline] = useState(false);
   const [resumeGame, setResumeGame] = useState(null);
+  const [teamMode, setTeamMode] = useState('relay');
+  const [teamSize, setTeamSize] = useState(2);
+  const [teamMatch, setTeamMatch] = useState(null);
+  const [teamPlayers, setTeamPlayers] = useState([]);
+  const [teamGames, setTeamGames] = useState([]);
+  const [teamJoinCode, setTeamJoinCode] = useState('');
+  const [queueCount, setQueueCount] = useState(null);
+  const [resumeTeam, setResumeTeam] = useState(null);
   const [orientationOverride, setOrientationOverride] = useState(null);
   const gameRef = useRef(null);
   gameRef.current = game;
 
-  const myColor = game && user ? (game.white_id === user.id ? 'w' : game.black_id === user.id ? 'b' : null) : null;
+  const myColor = game && user ? teamColorOf(game, user.id) : null;
+  const isRelay = game?.mode === 'relay';
+  const isTeamGame = game?.mode === 'relay' || game?.mode === 'points';
+  const relay = isRelay ? relayTurn(game) : null;
+  const myRelayTurn = Boolean(relay && user && relay.playerId === user.id);
   const orientation = orientationOverride || myColor || 'w';
   const chess = useMemo(() => {
     try { return new Chess(game?.fen); } catch { return new Chess(); }
@@ -45,7 +58,8 @@ export default function Online({ lang, settings, user, profile, navigate }) {
 
   const loadProfiles = useCallback(async (g) => {
     if (!g) return;
-    const ids = [g.white_id, g.black_id].filter(Boolean);
+    const ids = [...new Set([g.white_id, g.black_id,
+      ...(g.white_team || []), ...(g.black_team || [])].filter(Boolean))];
     const { data } = await supabase.from('jaq_profiles').select('*').in('id', ids);
     if (data) {
       const map = {};
@@ -59,6 +73,10 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     setPhase('game');
     setOrientationOverride(null);
     loadProfiles(g);
+    if (g.team_match_id) {
+      supabase.from('jaq_team_matches').select('*').eq('id', g.team_match_id).single()
+        .then(({ data: match }) => { if (match) setTeamMatch(match); });
+    }
     const { data } = await supabase.from('jaq_chat_messages')
       .select('*').eq('game_id', g.id).order('created_at', { ascending: true }).limit(100);
     setChat(data || []);
@@ -73,6 +91,13 @@ export default function Online({ lang, settings, user, profile, navigate }) {
       .in('status', ['active', 'waiting'])
       .order('created_at', { ascending: false }).limit(1)
       .then(({ data }) => { if (data && data[0]) setResumeGame(data[0]); });
+    supabase.from('jaq_team_players').select('match_id, jaq_team_matches(*)')
+      .eq('user_id', user.id).order('joined_at', { ascending: false }).limit(5)
+      .then(({ data }) => {
+        const row = (data || []).find((r) => r.jaq_team_matches
+          && ['waiting', 'active'].includes(r.jaq_team_matches.status));
+        if (row) setResumeTeam(row.jaq_team_matches);
+      });
   }, [user]);
 
   // Realtime: game row + chat + presence.
@@ -182,6 +207,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   async function makeMove(move) {
     const g = gameRef.current;
     if (!g || g.status !== 'active' || !myColor || chess.turn() !== myColor) return false;
+    if (g.mode === 'relay' && relayTurn(g)?.playerId !== user.id) return false;
     const c = new Chess(g.fen);
     let result;
     try { result = c.move(move); } catch { return false; }
@@ -249,6 +275,128 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     if (row) openGame(row);
   }
 
+  // ---------- Team chess (2v2 / 4v4, relay + points) ----------
+  const loadTeamProfiles = useCallback(async (ids) => {
+    const clean = [...new Set((ids || []).filter(Boolean))];
+    if (!clean.length) return;
+    const { data } = await supabase.from('jaq_profiles').select('*').in('id', clean);
+    if (data) {
+      const map = {};
+      for (const pr of data) map[pr.id] = pr;
+      setProfiles((prev) => ({ ...prev, ...map }));
+    }
+  }, []);
+
+  const refreshTeam = useCallback(async (matchId) => {
+    const [{ data: match }, { data: players }, { data: games }] = await Promise.all([
+      supabase.from('jaq_team_matches').select('*').eq('id', matchId).single(),
+      supabase.from('jaq_team_players').select('*').eq('match_id', matchId)
+        .order('joined_at', { ascending: true }),
+      supabase.from('jaq_games').select('*').eq('team_match_id', matchId)
+        .order('board_index', { ascending: true }),
+    ]);
+    if (match) setTeamMatch(match);
+    setTeamPlayers(players || []);
+    setTeamGames(games || []);
+    loadTeamProfiles([
+      ...(players || []).map((x) => x.user_id),
+      ...(match?.white_team || []), ...(match?.black_team || []),
+    ]);
+    return { match, players: players || [], games: games || [] };
+  }, [loadTeamProfiles]);
+
+  const openTeamMatch = useCallback(async (match) => {
+    setError('');
+    const { games } = await refreshTeam(match.id);
+    if (match.status === 'active' && match.mode === 'relay' && games[0]) {
+      openGame(games[0]);
+    } else {
+      setPhase('team');
+    }
+  }, [refreshTeam, openGame]);
+
+  // Poll the team lobby / scoreboard while in team phase.
+  useEffect(() => {
+    if (phase !== 'team' || !teamMatch?.id) return undefined;
+    const iv = setInterval(() => refreshTeam(teamMatch.id), 3000);
+    const channel = supabase.channel(`jaq-team-${teamMatch.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jaq_team_matches', filter: `id=eq.${teamMatch.id}` },
+        () => refreshTeam(teamMatch.id))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jaq_team_players', filter: `match_id=eq.${teamMatch.id}` },
+        () => refreshTeam(teamMatch.id))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jaq_games', filter: `team_match_id=eq.${teamMatch.id}` },
+        () => refreshTeam(teamMatch.id))
+      .subscribe();
+    return () => { clearInterval(iv); supabase.removeChannel(channel); };
+  }, [phase, teamMatch?.id, refreshTeam]);
+
+  // Relay match just started while waiting in the lobby: open the board.
+  useEffect(() => {
+    if (phase === 'team' && teamMatch?.status === 'active'
+        && teamMatch.mode === 'relay' && teamGames[0]) {
+      openGame(teamGames[0]);
+    }
+  }, [phase, teamMatch?.status, teamMatch?.mode, teamGames, openGame]);
+
+  async function findTeamMatch() {
+    setError('');
+    setPhase('team-searching');
+    const attempt = async () => {
+      const { data, error: err } = await supabase.rpc('jaq_find_team_match', {
+        p_mode: teamMode, p_team_size: teamSize, p_time_control: tcId,
+      });
+      if (err) { setError(err.message); setPhase('lobby'); return true; }
+      const row = normalizeRow(data);
+      if (row && row.id) { openTeamMatch(row); return true; }
+      const { data: count } = await supabase.rpc('jaq_team_queue_count', {
+        p_mode: teamMode, p_team_size: teamSize, p_time_control: tcId,
+      });
+      setQueueCount(typeof count === 'number' ? count : null);
+      return false;
+    };
+    if (await attempt()) return;
+    const iv = setInterval(async () => {
+      if (await attempt()) clearInterval(iv);
+    }, 3000);
+    searchRef.current = iv;
+  }
+
+  async function cancelTeamSearch() {
+    if (searchRef.current) clearInterval(searchRef.current);
+    await supabase.rpc('jaq_cancel_team_queue');
+    setQueueCount(null);
+    setPhase('lobby');
+  }
+
+  async function createTeamRoom() {
+    setError('');
+    const { data, error: err } = await supabase.rpc('jaq_create_team_match', {
+      p_mode: teamMode, p_team_size: teamSize, p_time_control: tcId,
+    });
+    if (err) { setError(err.message); return; }
+    const row = normalizeRow(data);
+    if (row) openTeamMatch(row);
+  }
+
+  async function joinTeamRoom() {
+    setError('');
+    const code = teamJoinCode.trim().toUpperCase();
+    if (!code) return;
+    const { data, error: err } = await supabase.rpc('jaq_join_team_match', { p_room_code: code });
+    if (err) { setError(err.message); return; }
+    const row = normalizeRow(data);
+    if (row) openTeamMatch(row);
+  }
+
+  async function leaveTeamRoom() {
+    if (teamMatch?.status === 'waiting') {
+      const { error: err } = await supabase.rpc('jaq_cancel_team_match', { p_match_id: teamMatch.id });
+      if (err) { setError(err.message); return; }
+    }
+    setTeamMatch(null); setTeamPlayers([]); setTeamGames([]);
+    setPhase('lobby');
+  }
+
   if (!supabaseConfigured) {
     return (
       <div className="card narrow">
@@ -271,13 +419,107 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     );
   }
 
+  if (phase === 'team' && teamMatch) {
+    const needed = teamMatch.team_size * 2;
+    const score = teamScore(teamGames, teamMatch.white_team, teamMatch.black_team);
+    const myTeam = (teamMatch.white_team || []).includes(user.id) ? 'white'
+      : (teamMatch.black_team || []).includes(user.id) ? 'black' : null;
+    const roster = (ids, label) => (
+      <div className="team-roster">
+        <h3>{label}</h3>
+        {(ids || []).map((id) => (
+          <p key={id} className={id === user.id ? 'team-me' : ''}>
+            <Avatar name={profiles[id]?.username} color={profiles[id]?.avatar_color} size={24} />{' '}
+            {profiles[id]?.username || '♞'}{id === user.id ? ` (${t(lang, 'yourTeam')})` : ''}
+          </p>
+        ))}
+        {(!ids || ids.length === 0) && <p className="muted">—</p>}
+      </div>
+    );
+    return (
+      <div className="card narrow team-lobby">
+        <h2>⚔️ {t(lang, 'teamChess')} {teamMatch.team_size}v{teamMatch.team_size}</h2>
+        <p className="muted">{t(lang, teamMatch.mode)} · {teamMatch.time_control}</p>
+        {error && <p className="form-error">{error}</p>}
+        {teamMatch.status === 'waiting' && (
+          <>
+            <p className="searching-pulse">
+              {t(lang, 'waitingPlayers')} {teamPlayers.length}/{needed} {t(lang, 'playersWaiting')}
+            </p>
+            {teamMatch.room_code && (
+              <button type="button" className="btn btn-gold btn-block"
+                onClick={() => navigator.clipboard && navigator.clipboard.writeText(teamMatch.room_code)}>
+                {t(lang, 'copyCode')}: {teamMatch.room_code}
+              </button>
+            )}
+            <div className="team-players">
+              {teamPlayers.map((pl) => (
+                <p key={pl.user_id}>
+                  <Avatar name={profiles[pl.user_id]?.username} color={profiles[pl.user_id]?.avatar_color} size={24} />{' '}
+                  {profiles[pl.user_id]?.username || '♞'}
+                </p>
+              ))}
+            </div>
+            <button type="button" className="btn btn-ghost btn-block" onClick={leaveTeamRoom}>
+              {t(lang, 'leaveRoom')}
+            </button>
+          </>
+        )}
+        {teamMatch.status !== 'waiting' && (
+          <>
+            <div className="team-rosters">
+              {roster(teamMatch.white_team, `♔ ${t(lang, 'whiteTeam')}`)}
+              {roster(teamMatch.black_team, `♚ ${t(lang, 'blackTeam')}`)}
+            </div>
+            {teamMatch.mode === 'points' && (
+              <>
+                <h3>🏆 {t(lang, 'teamScore')}: {score.white} — {score.black}
+                  <span className="muted"> ({score.finished}/{score.total})</span></h3>
+                <div className="team-boards">
+                  {teamGames.map((g) => {
+                    const mine = g.white_id === user.id || g.black_id === user.id;
+                    return (
+                      <div key={g.id} className={`team-board-row ${mine ? 'team-me' : ''}`}>
+                        <span>{t(lang, 'board')} {(g.board_index ?? 0) + 1}:{' '}
+                          {profiles[g.white_id]?.username || t(lang, 'white')} vs{' '}
+                          {profiles[g.black_id]?.username || t(lang, 'black')}
+                          {g.status === 'finished' ? ` · ${g.result}` : ''}</span>
+                        {mine && (
+                          <button type="button" className="btn btn-primary btn-small"
+                            onClick={() => openGame(g)}>{t(lang, 'openBoard')}</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {teamMatch.mode === 'relay' && teamGames[0] && (
+              <button type="button" className="btn btn-primary btn-block"
+                onClick={() => openGame(teamGames[0])}>{t(lang, 'openBoard')}</button>
+            )}
+            <button type="button" className="btn btn-ghost btn-block"
+              onClick={() => { setTeamMatch(null); setPhase('lobby'); }}>
+              {t(lang, 'newGame')}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (phase !== 'game' || !game) {
     return (
       <div className="card narrow">
         <h2>🌐 {t(lang, 'playOnline')}</h2>
         <p className="muted">{t(lang, 'friendlyNote')}</p>
         {error && <p className="form-error">{error}</p>}
-        {resumeGame && phase === 'lobby' && (
+        {resumeTeam && phase === 'lobby' && (
+          <button type="button" className="btn btn-gold btn-block" onClick={() => openTeamMatch(resumeTeam)}>
+            ▶ {t(lang, 'resumeTeam')} ({resumeTeam.team_size}v{resumeTeam.team_size} · {t(lang, resumeTeam.mode)})
+          </button>
+        )}
+        {resumeGame && phase === 'lobby' && !resumeGame.team_match_id && (
           <button type="button" className="btn btn-gold btn-block" onClick={() => openGame(resumeGame)}>
             ▶ {lang === 'en' ? 'Resume your active game' : 'Continuar tu partida activa'}
           </button>
@@ -290,10 +532,15 @@ export default function Online({ lang, settings, user, profile, navigate }) {
             ))}
           </select>
         </label>
-        {phase === 'searching' ? (
+        {phase === 'searching' || phase === 'team-searching' ? (
           <>
-            <p className="searching-pulse">♞ {t(lang, 'searching')}</p>
-            <button type="button" className="btn btn-ghost btn-block" onClick={cancelSearch}>{t(lang, 'cancelSearch')}</button>
+            <p className="searching-pulse">♞ {phase === 'team-searching'
+              ? `${t(lang, 'teamSearching')}${queueCount != null ? ` (${queueCount}/${teamSize * 2})` : ''}`
+              : t(lang, 'searching')}</p>
+            <button type="button" className="btn btn-ghost btn-block"
+              onClick={phase === 'team-searching' ? cancelTeamSearch : cancelSearch}>
+              {t(lang, 'cancelSearch')}
+            </button>
           </>
         ) : (
           <>
@@ -304,6 +551,35 @@ export default function Online({ lang, settings, user, profile, navigate }) {
               <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 placeholder={t(lang, 'roomCode')} maxLength={8} aria-label={t(lang, 'roomCode')} />
               <button type="submit" className="btn btn-ghost">{t(lang, 'joinPrivate')}</button>
+            </form>
+            <div className="divider"><span>⚔️ {t(lang, 'teamChess')}</span></div>
+            <div className="team-selectors">
+              <label className="field">
+                <span>{t(lang, 'teamMode')}</span>
+                <select value={teamMode} onChange={(e) => setTeamMode(e.target.value)}>
+                  <option value="relay">{t(lang, 'relay')}</option>
+                  <option value="points">{t(lang, 'points')}</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>{t(lang, 'teamSize')}</span>
+                <select value={teamSize} onChange={(e) => setTeamSize(Number(e.target.value))}>
+                  <option value={2}>2 vs 2</option>
+                  <option value={4}>4 vs 4</option>
+                </select>
+              </label>
+            </div>
+            <p className="muted">{t(lang, teamMode === 'relay' ? 'relayNote' : 'pointsNote')}</p>
+            <button type="button" className="btn btn-primary btn-block" onClick={findTeamMatch}>
+              ⚔️ {t(lang, 'findTeam')} ({teamSize}v{teamSize})
+            </button>
+            <button type="button" className="btn btn-ghost btn-block" onClick={createTeamRoom}>
+              🔑 {t(lang, 'createTeamRoom')}
+            </button>
+            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); joinTeamRoom(); }}>
+              <input value={teamJoinCode} onChange={(e) => setTeamJoinCode(e.target.value.toUpperCase())}
+                placeholder={t(lang, 'roomCode')} maxLength={8} aria-label={t(lang, 'roomCode')} />
+              <button type="submit" className="btn btn-ghost">{t(lang, 'joinTeamRoom')}</button>
             </form>
           </>
         )}
@@ -319,17 +595,24 @@ export default function Online({ lang, settings, user, profile, navigate }) {
     return ` · ${p[`elo_${cat}`] ?? p.elo_overall}`;
   };
   const nameFor = (color) => {
+    if (isRelay) {
+      const ids = color === 'w' ? (game.white_team || []) : (game.black_team || []);
+      const names = ids.map((id) => profiles[id]?.username).filter(Boolean);
+      return names.length ? names.join(' + ') : (color === 'w' ? t(lang, 'whiteTeam') : t(lang, 'blackTeam'));
+    }
     const p = color === 'w' ? whiteProfile : blackProfile;
     if (!p) return color === 'w' ? t(lang, 'white') : t(lang, 'black');
     return `${p.username}${eloFor(p)}`;
   };
+  const drawOfferMine = game.draw_offer_by
+    && teamColorOf(game, game.draw_offer_by) === myColor;
   const topColor = orientation === 'w' ? 'b' : 'w';
   const finished = game.status === 'finished';
   const iWon = finished && ((game.result === '1-0' && myColor === 'w') || (game.result === '0-1' && myColor === 'b'));
   const opening = openingName(sans, lang);
 
   return (
-    <div className="game-layout">
+    <div className={`game-layout ${isTeamGame ? 'team-game-layout' : ''}`}>
       <div className="game-main">
         <PlayerBar name={nameFor(topColor)}
           sub={topColor !== myColor ? (opponentOnline ? `🟢 ${t(lang, 'opponentOnline')}` : `⚪ ${t(lang, 'opponentOffline')}`) : ''}
@@ -337,7 +620,8 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           active={game.status === 'active' && chess.turn() === topColor} lang={lang} />
         <div className="board-with-eval">
           <Board fen={game.fen} orientation={orientation} lang={lang}
-            interactive={game.status === 'active' && chess.turn() === myColor}
+            interactive={game.status === 'active' && chess.turn() === myColor
+              && (!isRelay || myRelayTurn)}
             movableColor={myColor} onMove={makeMove} lastMove={lastMove}
             boardTheme={settings.boardTheme} showCoordinates={settings.coordinates}
             autoQueen={settings.autoQueen} />
@@ -351,6 +635,9 @@ export default function Online({ lang, settings, user, profile, navigate }) {
             : finished
               ? `${game.result === '1/2-1/2' ? t(lang, 'draw') : iWon ? t(lang, 'youWin') : t(lang, 'youLose')} · ${game.result} · ${game.end_reason || ''}`
               : chess.inCheck() ? t(lang, 'check')
+              : isRelay
+                ? (myRelayTurn ? t(lang, 'yourTurn')
+                   : `${t(lang, 'turnOf')} ${profiles[relay?.playerId]?.username || '♞'}`)
               : chess.turn() === myColor ? t(lang, 'yourTurn') : '…'}
           {opening && <span className="opening-name"> · {opening}</span>}
         </p>
@@ -371,7 +658,7 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         </div>
         <p className="muted">{tc[lang]} · {t(lang, tc.category)}</p>
 
-        {game.draw_offer_by && game.draw_offer_by !== user.id && !finished && (
+        {game.draw_offer_by && !drawOfferMine && !finished && (
           <div className="offer-box">
             <p>🤝 {t(lang, 'drawOffered')}</p>
             <div className="btn-row">
@@ -380,13 +667,13 @@ export default function Online({ lang, settings, user, profile, navigate }) {
             </div>
           </div>
         )}
-        {game.rematch_offer_by && game.rematch_offer_by !== user.id && finished && !game.rematch_game_id && (
+        {!isTeamGame && game.rematch_offer_by && game.rematch_offer_by !== user.id && finished && !game.rematch_game_id && (
           <div className="offer-box">
             <p>🔁 {t(lang, 'rematchOffered')}</p>
             <button type="button" className="btn btn-primary" onClick={acceptRematch}>{t(lang, 'accept')}</button>
           </div>
         )}
-        {game.rematch_game_id && (
+        {!isTeamGame && game.rematch_game_id && (
           <button type="button" className="btn btn-gold btn-block" onClick={async () => {
             const { data } = await supabase.from('jaq_games').select('*').eq('id', game.rematch_game_id).single();
             if (data) openGame(data);
@@ -397,17 +684,23 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           <button type="button" className="btn btn-ghost" onClick={() => setOrientationOverride(orientation === 'w' ? 'b' : 'w')}>{t(lang, 'flip')}</button>
           {!finished && game.status === 'active' && (
             <>
-              <button type="button" className="btn btn-ghost" disabled={game.draw_offer_by === user.id}
+              <button type="button" className="btn btn-ghost" disabled={Boolean(drawOfferMine)}
                 onClick={() => updateGame({ draw_offer_by: user.id })}>{t(lang, 'offerDraw')}</button>
               <button type="button" className="btn btn-danger-ghost"
                 onClick={() => finishGame(myColor === 'w' ? '0-1' : '1-0', 'resigned')}>{t(lang, 'resign')}</button>
             </>
           )}
-          {finished && (
+          {finished && !isTeamGame && (
             <button type="button" className="btn btn-primary" disabled={game.rematch_offer_by === user.id}
               onClick={() => updateGame({ rematch_offer_by: user.id })}>{t(lang, 'rematch')}</button>
           )}
         </div>
+        {isTeamGame && teamMatch && (
+          <button type="button" className="btn btn-gold btn-block"
+            onClick={async () => { await refreshTeam(teamMatch.id); setPhase('team'); }}>
+            ⚔️ {t(lang, 'backToTeam')}
+          </button>
+        )}
         {finished && (
           <button type="button" className="btn btn-ghost btn-block" onClick={() => { setGame(null); setPhase('lobby'); }}>
             {t(lang, 'newGame')}
@@ -417,7 +710,8 @@ export default function Online({ lang, settings, user, profile, navigate }) {
         <h3>{t(lang, 'moves')}</h3>
         <MoveList sans={sans} lang={lang} />
 
-        <h3>{t(lang, 'chat')}</h3>
+        <h3>{isRelay ? `💬 ${t(lang, 'teamChat')}`
+          : game.mode === 'points' ? `💬 ${t(lang, 'boardChat')}` : t(lang, 'chat')}</h3>
         <div className="chat-box">
           {chat.map((m) => (
             <p key={m.id} className={m.user_id === user.id ? 'chat-mine' : 'chat-theirs'}>
