@@ -7,6 +7,7 @@ import { TIME_CONTROLS, openingName } from '../lib/data.js';
 import { playSound } from '../lib/util.js';
 import { t } from '../lib/i18n.js';
 import { relayTurn, teamColorOf, teamScore, emptySeats, waitingPlayers, teamInviteLink } from '../lib/team.js';
+import ReplayVideoPanel from '../components/ReplayVideo.jsx';
 
 function normalizeRow(data) {
   if (!data) return null;
@@ -84,10 +85,11 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           .order('joined_at', { ascending: true }),
         supabase.from('jaq_games').select('*').eq('team_match_id', g.team_match_id)
           .order('board_index', { ascending: true }),
-      ]).then(([{ data: match }, { data: players }, { data: games }]) => {
+      ]).then(([{ data: match, error: matchErr }, { data: players, error: playersErr },
+        { data: games, error: gamesErr }]) => {
         const refreshErr = matchErr || playersErr || gamesErr;
-    if (refreshErr) setError(refreshErr.message);
-    if (match) setTeamMatch(match);
+        if (refreshErr) setError(refreshErr.message);
+        if (match) setTeamMatch(match);
         setTeamPlayers(players || []);
         setTeamGames(games || []);
         if (user && (players || []).some((x) => x.user_id === user.id)) {
@@ -820,6 +822,30 @@ export default function Online({ lang, settings, user, profile, navigate }) {
   const finished = game.status === 'finished';
   const iWon = finished && ((game.result === '1-0' && myColor === 'w') || (game.result === '0-1' && myColor === 'b'));
   const opening = openingName(sans, lang);
+  // Proof-video meta for 1v1, relay (all roster names) and points boards
+  // (both teams + live team score). Key guards one generation per game.
+  const eloValue = (p) => (p ? (p[`elo_${tc.category}`] ?? p.elo_overall ?? '') : '');
+  const rosterNames = (ids) => (ids || []).map((id) => profiles[id]?.username).filter(Boolean);
+  const teamWhiteIds = game.white_team?.length ? game.white_team : teamMatch?.white_team;
+  const teamBlackIds = game.black_team?.length ? game.black_team : teamMatch?.black_team;
+  const pointsScore = game.mode === 'points' && teamGames.length
+    ? teamScore(teamGames, teamWhiteIds, teamBlackIds) : null;
+  const replayMeta = finished && game.result ? {
+    key: `online-${game.id}-${game.result}-${game.end_reason || ''}`,
+    moves: sans,
+    whiteName: whiteProfile?.username || t(lang, 'white'),
+    blackName: blackProfile?.username || t(lang, 'black'),
+    whiteElo: eloValue(whiteProfile),
+    blackElo: eloValue(blackProfile),
+    teamWhite: isTeamGame ? rosterNames(teamWhiteIds) : [],
+    teamBlack: isTeamGame ? rosterNames(teamBlackIds) : [],
+    result: game.result,
+    reason: game.end_reason || '',
+    mode: game.mode || 'online',
+    scoreText: pointsScore
+      ? `${t(lang, 'teamScore')}: ${pointsScore.white} — ${pointsScore.black}`
+      : `${game.result} · ${game.time_control || ''}`,
+  } : null;
 
   return (
     <div className={`game-layout ${isTeamGame ? 'team-game-layout' : ''}`}>
@@ -867,6 +893,8 @@ export default function Online({ lang, settings, user, profile, navigate }) {
           <span><Avatar name={blackProfile?.username} color={blackProfile?.avatar_color} size={28} /> {nameFor('b')}</span>
         </div>
         <p className="muted">{tc[lang]} · {t(lang, tc.category)}</p>
+        <p className="replay-notice">📹 {t(lang, 'replayNotice')}</p>
+        {replayMeta && <ReplayVideoPanel meta={replayMeta} lang={lang} />}
         {isTeamGame && partyPanel()}
 
         {game.draw_offer_by && !drawOfferMine && !finished && (

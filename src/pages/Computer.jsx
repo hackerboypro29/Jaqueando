@@ -5,6 +5,7 @@ import { PlayerBar, MoveList, EvalBar, GameOverModal } from '../components/Share
 import { findBestMove, evaluate, LEVELS } from '../lib/engine.js';
 import { TIME_CONTROLS, openingName } from '../lib/data.js';
 import { playSound, saveLocalGame } from '../lib/util.js';
+import ReplayVideoPanel from '../components/ReplayVideo.jsx';
 import { t } from '../lib/i18n.js';
 
 export default function Computer({ lang, settings }) {
@@ -44,9 +45,21 @@ export default function Computer({ lang, settings }) {
     setStatus('finished');
     const playerWon = (result === '1-0' && playerColor === 'w') || (result === '0-1' && playerColor === 'b');
     const isDraw = result === '1/2-1/2';
+    const playerName = lang === 'en' ? 'You' : 'Tú';
+    const computerName = `${level.name} (${level[lang]})`;
     setResultInfo({
       result, reasonKey,
       title: isDraw ? t(lang, 'draw') : playerWon ? t(lang, 'youWin') : t(lang, 'youLose'),
+      replayMeta: {
+        key: `computer-${Date.now()}-${result}-${chessRef.current.history().length}`,
+        moves: chessRef.current.history(),
+        whiteName: playerColor === 'w' ? playerName : computerName,
+        blackName: playerColor === 'b' ? playerName : computerName,
+        whiteElo: playerColor === 'w' ? '' : level.elo,
+        blackElo: playerColor === 'b' ? '' : level.elo,
+        result, reason: reasonKey, mode: 'computer',
+        scoreText: `${result} · ${level.name} ~${level.elo}`,
+      },
     });
     setShowModal(true);
     playSound('end', settings.sound);
@@ -249,6 +262,10 @@ export default function Computer({ lang, settings }) {
             {t(lang, 'resign')}
           </button>
         </div>
+        <p className="replay-notice">📹 {t(lang, 'replayNotice')}</p>
+        {status === 'finished' && resultInfo?.replayMeta && (
+          <ReplayVideoPanel meta={resultInfo.replayMeta} lang={lang} />
+        )}
         <h3>{t(lang, 'moves')}</h3>
         <MoveList sans={sans} lang={lang} />
       </aside>
